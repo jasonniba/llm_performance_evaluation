@@ -1,0 +1,8 @@
+﻿category,faithfulness,answer_relevancy,llm_context_precision_with_reference,context_recall,factual_correctness,latency_seconds,test_count,faithfulness_count,answer_relevancy_count,llm_context_precision_with_reference_count,context_recall_count,factual_correctness_count
+bruitee,0.16666666666666666,0.6996675605031482,0.0,0.0,0.0,2.2954999999999997,2,2,2,2,2,2
+complexe,0.4666666666666667,0.9041231687284623,0.1249999999875,0.5,0.21,4.215,2,2,2,2,2,2
+hors_contexte,,,,,,1.099,1,0,0,0,0,0
+information_indisponible,,,,,,5.578,1,0,0,0,0,0
+numerique,0.37142857142857144,0.44635103262043163,0.0,0.0,0.0,2.0235000000000003,2,2,2,2,2,2
+simple,0.22916666666666666,0.8528926261210061,0.5166666666358333,0.5,0.31,1.618,2,2,2,2,2,2
+textuelle,1.0,0.8443978646055239,0.8499999999783334,0.5,0.11,2.8365,2,2,2,2,2,2
