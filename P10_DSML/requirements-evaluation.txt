@@ -1,0 +1,6 @@
+-r requirements.txt
+
+ragas==0.2.15
+langchain-mistralai==0.2.10
+langchain-community==0.3.21
+langchain-openai==0.3.14
