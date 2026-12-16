@@ -48,11 +48,12 @@ logging.basicConfig(
 
 # 2. Chargement du dataset
 def load_dataset():
+
     with DATASET_PATH.open("r", encoding="utf-8") as file:
         return json.load(file)
 
 
-# 3. Génération des réponses du RAG
+# 3. Generation des reponses du RAG
 def collect_responses(test_cases, output_dir):
 
     client = MistralClient(api_key=MISTRAL_API_KEY)
@@ -94,8 +95,7 @@ def collect_responses(test_cases, output_dir):
             "status": "ready"
         }
 
-        # Ne pas confondre une erreur technique
-        # avec une mauvaise performance du RAG.
+        # Identifier les erreurs techniques
         if record["errors"]:
             record["status"] = "technical_error"
 
@@ -110,11 +110,12 @@ def collect_responses(test_cases, output_dir):
 
         records.append(record)
 
-        # Sauvegarde progressive pour éviter de perdre
-        # les réponses déjà générées.
+        # Sauvegarde progressive des reponses
         with (output_dir / "baseline_raw.json").open(
-            "w", encoding="utf-8"
+            "w",
+            encoding="utf-8"
         ) as file:
+
             json.dump(
                 records,
                 file,
@@ -123,13 +124,15 @@ def collect_responses(test_cases, output_dir):
             )
 
         if record["status"] == "technical_error":
-            logging.error("Erreur technique : arrêt de la collecte.")
+            logging.error(
+                "Erreur technique : arret de la collecte."
+            )
             break
 
     return records
 
 
-# 4. Configuration du LLM évaluateur
+# 4. Configuration du LLM evaluateur
 def build_evaluator():
 
     evaluator_llm = LangchainLLMWrapper(
@@ -152,7 +155,7 @@ def build_evaluator():
     return evaluator_llm, evaluator_embeddings
 
 
-# 5. Calcul des métriques RAGAS
+# 5. Calcul des metriques RAGAS
 def evaluate_responses(records, output_dir):
 
     valid_records = [
@@ -165,13 +168,14 @@ def evaluate_responses(records, output_dir):
         ResponseRelevancy(),
         LLMContextPrecisionWithReference(),
         LLMContextRecall(),
-        FactualCorrectness()
+        FactualCorrectness(mode="f1")
     ]
 
     metric_names = [metric.name for metric in metrics]
 
     # Initialiser les colonnes de scores
     for row in records:
+
         for name in metric_names:
             row[name] = None
 
@@ -187,7 +191,9 @@ def evaluate_responses(records, output_dir):
             for row in valid_records
         ]
 
-        dataset = EvaluationDataset.from_list(evaluation_data)
+        dataset = EvaluationDataset.from_list(
+            evaluation_data
+        )
 
         evaluator_llm, evaluator_embeddings = build_evaluator()
 
@@ -204,28 +210,77 @@ def evaluate_responses(records, output_dir):
             raise_exceptions=False
         )
 
+        # Conversion des resultats en DataFrame
         scores = results.to_pandas()
 
-        # Associer chaque score à son test d'origine
+        # Sauvegarde immediate des scores bruts
+        scores.to_csv(
+            output_dir / "ragas_raw_scores.csv",
+            index=False,
+            encoding="utf-8-sig"
+        )
+
+        # Harmonisation des noms de colonnes
+        scores = scores.rename(
+            columns={
+                "factual_correctness(mode=f1)": "factual_correctness"
+            }
+        )
+
+        # Verification des colonnes disponibles
+        missing_columns = [
+            name for name in metric_names
+            if name not in scores.columns
+        ]
+
+        if missing_columns:
+
+            raise ValueError(
+                f"Colonnes RAGAS manquantes : {missing_columns}. "
+                f"Colonnes disponibles : {scores.columns.tolist()}"
+            )
+
+        print(
+            "\nColonnes disponibles :",
+            scores.columns.tolist()
+        )
+
+        # Verification du nombre de resultats
+        if len(scores) != len(valid_records):
+            raise ValueError(
+                "Le nombre de scores ne correspond pas "
+                "au nombre de questions evaluees."
+            )
+
+        # Associer chaque score a son test d'origine
         for position, row in enumerate(valid_records):
 
             for name in metric_names:
+
                 value = scores.iloc[position][name]
 
                 row[name] = (
                     float(value) if pd.notna(value) else None
                 )
 
-            if all(row[name] is not None for name in metric_names):
+            if all(
+                row[name] is not None
+                for name in metric_names
+            ):
                 row["status"] = "evaluated"
+
             else:
                 row["status"] = "partial_evaluation"
 
-    # 6. Export des résultats détaillés
+    # 6. Export des resultats detailles
     df = pd.DataFrame(records)
 
     for name in metric_names:
-        df[name] = pd.to_numeric(df[name], errors="coerce")
+
+        df[name] = pd.to_numeric(
+            df[name],
+            errors="coerce"
+        )
 
     df.to_csv(
         output_dir / "baseline_scores.csv",
@@ -233,14 +288,17 @@ def evaluate_responses(records, output_dir):
         encoding="utf-8-sig"
     )
 
-    # 7. Moyennes par catégorie
+    # 7. Moyennes par categorie
     summary = df.groupby("category")[
         metric_names + ["latency_seconds"]
     ].mean()
 
-    summary["test_count"] = df.groupby("category").size()
+    summary["test_count"] = (
+        df.groupby("category").size()
+    )
 
     for name in metric_names:
+
         summary[f"{name}_count"] = (
             df.groupby("category")[name].count()
         )
@@ -250,6 +308,7 @@ def evaluate_responses(records, output_dir):
         encoding="utf-8-sig"
     )
 
+    # Affichage des resultats
     print("\n--- SCORES MOYENS ---")
     print(df[metric_names].mean().round(3))
 
@@ -272,40 +331,103 @@ def main():
         "--limit",
         type=int,
         default=1,
-        help="Nombre de questions à évaluer"
+        help="Nombre de questions a evaluer"
+    )
+
+    parser.add_argument(
+        "--resume",
+        type=Path,
+        default=None,
+        help="Chemin vers un fichier baseline_raw.json existant"
     )
 
     args = parser.parse_args()
 
     if args.limit < 1:
-        parser.error("--limit doit être supérieur ou égal à 1")
+        parser.error(
+            "--limit doit etre superieur ou egal a 1"
+        )
 
     if not MISTRAL_API_KEY:
-        raise ValueError("Clé API Mistral manquante.")
+        raise ValueError("Cle API Mistral manquante.")
 
-    test_cases = load_dataset()[:args.limit]
+    # Reutiliser les reponses deja generees
+    if args.resume is not None:
 
-    if not test_cases:
-        raise ValueError("Le dataset est vide.")
+        raw_path = args.resume.resolve()
 
-    run_id = datetime.now().strftime("%Y%m%d_%H%M%S")
+        if not raw_path.is_file():
+            raise FileNotFoundError(
+                f"Fichier introuvable : {raw_path}"
+            )
 
-    output_dir = RESULTS_DIR / run_id
-    output_dir.mkdir(parents=True, exist_ok=True)
+        with raw_path.open("r", encoding="utf-8") as file:
+            records = json.load(file)
 
-    print(f"Nombre de tests sélectionnés : {len(test_cases)}")
-    print(f"Modèle évalué : {MODEL_NAME}")
+        if not records:
+            raise ValueError("Le fichier de reprise est vide.")
 
-    records = collect_responses(test_cases, output_dir)
+        output_dir = raw_path.parent
 
-    if any(row["status"] == "technical_error" for row in records):
-        print("Evaluation suspendue : vérifier les erreurs techniques.")
-        print(f"Réponses collectées : {output_dir}")
+        print(
+            f"Reprise de {len(records)} question(s) "
+            "sans nouvelle generation du RAG."
+        )
+
+    # Nouvelle evaluation
+    else:
+
+        test_cases = load_dataset()[:args.limit]
+
+        if not test_cases:
+            raise ValueError("Le dataset est vide.")
+
+        run_id = datetime.now().strftime(
+            "%Y%m%d_%H%M%S"
+        )
+
+        output_dir = RESULTS_DIR / run_id
+
+        output_dir.mkdir(
+            parents=True,
+            exist_ok=True
+        )
+
+        print(
+            f"Nombre de tests selectionnes : {len(test_cases)}"
+        )
+
+        print(f"Modele evalue : {MODEL_NAME}")
+
+        records = collect_responses(
+            test_cases,
+            output_dir
+        )
+
+    # Arret en cas d'erreur technique
+    if any(
+        row["status"] == "technical_error"
+        for row in records
+    ):
+
+        print(
+            "Evaluation suspendue : "
+            "verifier les erreurs techniques."
+        )
+
+        print(f"Reponses collectees : {output_dir}")
+
         return
 
-    evaluate_responses(records, output_dir)
+    # Lancement de l'evaluation RAGAS
+    evaluate_responses(
+        records,
+        output_dir
+    )
 
-    print(f"\nRésultats sauvegardés dans : {output_dir}")
+    print(
+        f"\nResultats sauvegardes dans : {output_dir}"
+    )
 
 
 if __name__ == "__main__":
